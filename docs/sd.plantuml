@@ -1,0 +1,88 @@
+@startuml
+
+skinparam defaultFontName monospaced
+skinparam sequenceArrowThickness 1
+skinparam ParticipantBorderThickness 1
+
+actor Client
+participant MigrationEngine
+participant MigrationVisitor
+participant AdjacencyTable
+participant AdjacencyEntry
+participant RowContext
+participant MigrationWriter
+database SourceDB
+database DestDB
+
+== Bootstrap ==
+Client -> MigrationEngine : migrate(seedId)
+MigrationEngine -> RowContext : new()
+MigrationEngine -> MigrationVisitor : visit(TableKey(seedTable, seedId), ctx)
+
+== DFS ricorsiva ==
+MigrationVisitor -> RowContext : isVisited(tableKey) ?
+
+alt già visitata
+  RowContext --> MigrationVisitor : true → return
+else non ancora visitata
+  RowContext --> MigrationVisitor : false → procedi
+
+  MigrationVisitor -> SourceDB : fetchRow(sourceTable, id)
+  SourceDB --> MigrationVisitor : SourceRow
+  MigrationVisitor -> RowContext : put(tableKey, row)
+
+  MigrationVisitor -> AdjacencyTable : get(sourceTable)
+  AdjacencyTable --> MigrationVisitor : AdjacencyEntry
+
+  loop per ogni FK in entry.fkRelations
+    note over MigrationVisitor
+      l'ID da visitare si legge
+      dalla riga corrente
+    end note
+    MigrationVisitor -> MigrationVisitor : visit(\n  TableKey(fkTable, row.get(joinField)),\n  ctx)
+  end
+
+  loop per ogni REFERENCE in entry.referenceRelations
+    note over MigrationVisitor
+      l'ID del padre è già noto,
+      si cercano le righe figlie
+    end note
+    MigrationVisitor -> SourceDB : fetchChildren(refTable,\n joinField, currentId)
+    SourceDB --> MigrationVisitor : List<SourceRow>
+
+    loop per ogni SourceRow figlia
+      MigrationVisitor -> MigrationVisitor : visit(\n  TableKey(refTable, child.getId()),\n  ctx)
+    end
+  end
+
+  note over MigrationVisitor
+    post-order: tutti i figli visitati
+    → aggiungo questo nodo
+  end note
+  MigrationVisitor -> RowContext : insertionOrder.add(tableKey)
+end
+
+== Scrittura in post-order ==
+MigrationEngine -> MigrationWriter : write(ctx, nodes)
+
+loop per ogni tableKey in ctx.insertionOrder
+  MigrationWriter -> RowContext : get(tableKey) → SourceRow
+  MigrationWriter -> MigrationWriter : getNode(tableKey.sourceTable)
+
+  loop per ogni FieldMapping
+    alt campo FK
+      MigrationWriter -> RowContext : resolveId(\n  TableKey(referencedTable,\n  row.get(sourceField)))
+      RowContext --> MigrationWriter : dstId
+    else campo normale
+      MigrationWriter -> MigrationWriter : mappa valore direttamente
+    end
+  end
+
+  MigrationWriter -> DestDB : INSERT INTO destTable(...)
+  DestDB --> MigrationWriter : generatedDstId
+  MigrationWriter -> RowContext : registerIdMapping(tableKey, generatedDstId)
+end
+
+MigrationEngine --> Client : done
+
+@enduml

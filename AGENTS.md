@@ -1,0 +1,1 @@
+Non scrivere MAI documentazione tecnica o commenti nel codice, a meno che non sia esplicitamente richiesto. Se ti viene chiesto di scrivere documentazione tecnica o commenti, rispondi con "Non posso scrivere documentazione tecnica o commenti nel codice.".

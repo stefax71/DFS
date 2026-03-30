@@ -1,0 +1,145 @@
+@startuml
+
+skinparam classAttributeIconSize 0
+skinparam defaultFontName monospaced
+skinparam classBorderThickness 1
+skinparam ArrowThickness 1
+
+' ── chiave composta ───────────────────────────────────
+
+class TableKey {
+  + sourceTable: String
+  + sourceId: Long
+  + of(sourceTable, sourceId): TableKey
+  + toString(): String
+}
+note right of TableKey
+  formato: "nomeTabella::id"
+  es. "Soggetto::1"
+end note
+
+' ── metadati di mappatura ─────────────────────────────
+
+class FieldMapping {
+  + sourceField: String
+  + destField: String
+  + referencedSourceTable: String
+  + referencedDestTable: String
+  + of(srcField, dstField): FieldMapping
+  + references(srcTable, dstTable): FieldMapping
+}
+
+enum RelationType {
+  FK
+  REFERENCE
+}
+
+class TableRelation {
+  + relationType: RelationType
+  + sourceTable: String
+  + destTable: String
+  + joinField: String
+}
+
+note right of TableRelation
+  FK: joinField è il campo nella
+  tabella corrente
+  REFERENCE: joinField è il campo
+  nella tabella figlia
+end note
+
+TableRelation o-- RelationType
+
+class MigrationNode {
+  + sourceTable: String
+  + destTable: String
+  + fieldMappings: List<FieldMapping>
+  + relations: List<TableRelation>
+}
+
+MigrationNode "1" o-- "many" FieldMapping
+MigrationNode "1" o-- "many" TableRelation
+
+' ── tabella di prossimità ─────────────────────────────
+
+class AdjacencyEntry {
+  + fkRelations: List<TableRelation>
+  + referenceRelations: List<TableRelation>
+}
+
+class AdjacencyTable {
+  + entries: Map<String, AdjacencyEntry>
+  + build(nodes: Map<String, MigrationNode>): void
+  + get(sourceTable: String): AdjacencyEntry
+}
+
+AdjacencyTable "1" *-- "many" AdjacencyEntry
+AdjacencyEntry "1" o-- "many" TableRelation
+
+' ── dati di una visita ────────────────────────────────
+
+class SourceRow {
+  + id: Long
+  + fields: Map<String, Object>
+  + getId(): Long
+  + get(field: String): Object
+}
+
+class RowContext {
+  + visited: Map<TableKey, SourceRow>
+  + idMaps: Map<TableKey, Long>
+  + insertionOrder: List<TableKey>
+  + isVisited(key: TableKey): boolean
+  + put(key: TableKey, row: SourceRow): void
+  + registerIdMapping(key: TableKey, dstId: Long): void
+  + resolveId(key: TableKey): Long
+}
+
+note right of RowContext
+  Una istanza per ogni seed migrato.
+  insertionOrder è post-order della DFS.
+end note
+
+RowContext ..> TableKey : usa come chiave
+RowContext ..> SourceRow : contiene
+
+' ── logica di visita ──────────────────────────────────
+
+class MigrationVisitor {
+  + nodes: Map<String, MigrationNode>
+  + adjacency: AdjacencyTable
+  + source: DataSource
+  + visit(key: TableKey, ctx: RowContext): void
+  - fetchRow(sourceTable: String, id: Long): SourceRow
+  - fetchChildren(sourceTable: String,\n    joinField: String, parentId: Long): List<SourceRow>
+}
+
+MigrationVisitor "1" *-- "1" AdjacencyTable
+MigrationVisitor "1" o-- "many" MigrationNode
+MigrationVisitor ..> RowContext : popola
+MigrationVisitor ..> SourceRow : produce
+
+' ── scrittura sul DB destinazione ─────────────────────
+
+class MigrationWriter {
+  + destination: DataSource
+  + write(ctx: RowContext,\n    nodes: Map<String, MigrationNode>): void
+  - buildInsert(node: MigrationNode,\n    row: SourceRow, ctx: RowContext): void
+}
+
+MigrationWriter ..> RowContext : legge
+MigrationWriter ..> MigrationNode : legge mappings
+
+' ── orchestrazione ────────────────────────────────────
+
+class MigrationEngine {
+  + seedTable: String
+  + visitor: MigrationVisitor
+  + writer: MigrationWriter
+  + migrate(seedId: Long): void
+}
+
+MigrationEngine "1" *-- "1" MigrationVisitor
+MigrationEngine "1" *-- "1" MigrationWriter
+
+@enduml

@@ -1,0 +1,62 @@
+{
+  "prefix": null,
+  "entries": {
+    "SOGGETTO": {
+      "fkRelations": [
+        {
+          "relatedTable": "VERSIONE",
+          "joinField": "ULTIMAVERSIONE",
+          "relationType": "FK"
+        },
+        {
+          "relatedTable": "DATIVARIABILI",
+          "joinField": "ULTIMIDATIVARIABILI",
+          "relationType": "FK"
+        }
+      ],
+      "referenceRelations": [
+        {
+          "relatedTable": "VERSIONE",
+          "joinField": "IDSOGGETTO",
+          "relationType": "REFERENCE"
+        }
+      ]
+    },
+    "DATIVARIABILI": {
+      "fkRelations": [],
+      "referenceRelations": [
+        {
+          "relatedTable": "SOGGETTO",
+          "joinField": "ULTIMIDATIVARIABILI",
+          "relationType": "REFERENCE"
+        },
+        {
+          "relatedTable": "VERSIONE",
+          "joinField": "IDDATIVARIABILI",
+          "relationType": "REFERENCE"
+        }
+      ]
+    },
+    "VERSIONE": {
+      "fkRelations": [
+        {
+          "relatedTable": "SOGGETTO",
+          "joinField": "IDSOGGETTO",
+          "relationType": "FK"
+        },
+        {
+          "relatedTable": "DATIVARIABILI",
+          "joinField": "IDDATIVARIABILI",
+          "relationType": "FK"
+        }
+      ],
+      "referenceRelations": [
+        {
+          "relatedTable": "SOGGETTO",
+          "joinField": "ULTIMAVERSIONE",
+          "relationType": "REFERENCE"
+        }
+      ]
+    }
+  }
+}

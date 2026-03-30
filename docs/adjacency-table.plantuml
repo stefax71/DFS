@@ -1,0 +1,46 @@
+@startuml
+
+skinparam classAttributeIconSize 0
+skinparam defaultFontName monospaced
+skinparam classBorderThickness 1
+skinparam ArrowThickness 1
+
+interface AdjacencyTableSerializer {
+  + serialize(table: AdjacencyTable,\n    out: Writer): void
+  + deserialize(in: Reader): Map<String, AdjacencyEntry>
+}
+
+class JsonAdjacencyTableSerializer {
+  + serialize(table: AdjacencyTable,\n    out: Writer): void
+  + deserialize(in: Reader): Map<String, AdjacencyEntry>
+}
+
+class YamlAdjacencyTableSerializer {
+  + serialize(table: AdjacencyTable,\n    out: Writer): void
+  + deserialize(in: Reader): Map<String, AdjacencyEntry>
+}
+
+AdjacencyTableSerializer <|.. JsonAdjacencyTableSerializer
+AdjacencyTableSerializer <|.. YamlAdjacencyTableSerializer
+
+note right of AdjacencyTableSerializer
+  serialize: AdjacencyTable → file
+  deserialize: file → Map grezzo
+  è il builder che costruisce
+  l'AdjacencyTable dalla Map
+end note
+
+class AdjacencyTableBuilder {
+  - dataSource: DataSource
+  - prefix: String
+  + AdjacencyTableBuilder(dataSource: DataSource,\n    prefix: String)
+  + build(seedTable: String): AdjacencyTable
+  + load(in: Reader,\n    serializer: AdjacencyTableSerializer): AdjacencyTable
+  - visit(meta: DatabaseMetaData,\n    table: String,\n    entries: Map<String, AdjacencyEntry>): void
+  - isAllowed(table: String): boolean
+}
+
+AdjacencyTableBuilder ..> AdjacencyTableSerializer : delega parsing
+AdjacencyTableBuilder ..> AdjacencyTable : crea
+
+@enduml
